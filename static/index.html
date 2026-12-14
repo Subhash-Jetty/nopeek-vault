@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NoPeek — Sealed Vendor Quotes &amp; Fair Comparison</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              DEFAULT: '#4b4efc',
+              hover: '#3b3ee8',
+              soft: '#f5f5ff',
+              tint: '#e1e1fe',
+              dark: '#1f2937',
+              ink: '#111827',
+              nav: '#20232b',
+              body: '#4a4e57',
+              muted: '#6b7281',
+              line: '#dce2ee',
+              zebra: '#f3f6f8',
+              band: '#f7f7f7',
+              periwinkle: '#9b9dfd',
+            },
+          },
+          fontFamily: {
+            sans: ['"Bricolage Grotesque"', 'Arial', 'sans-serif'],
+            ui: ['Manrope', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          boxShadow: {
+            card: '1px 1px 8px hsla(0, 0%, 60%, 0.16), 3px 1px 15px hsla(0, 0%, 60%, 0.12)',
+            frame: '3px 6px 15px hsla(0, 0%, 78%, 0.3)',
+            mega: '0 24px 60px rgba(32, 35, 43, 0.12)',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html { font-family: 'Bricolage Grotesque', Arial, sans-serif; color: #111827; background: #ffffff; scroll-behavior: smooth; }
+    .font-ui { font-family: 'Manrope', sans-serif; }
+    code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
+    .btn-primary {
+      font-family: 'Manrope', sans-serif;
+      background-color: #4b4efc;
+      color: #ffffff;
+      border-radius: 4px;
+      font-weight: 500;
+      transition: background-color 0.15s ease;
+    }
+    .btn-primary:hover { background-color: #3d40e5; }
+    .btn-outline-gray {
+      font-family: 'Manrope', sans-serif;
+      background-color: #ffffff;
+      color: #4b4efc;
+      border: 1px solid #d7d7d7;
+      border-radius: 4px;
+      font-weight: 700;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .btn-outline-gray:hover { border-color: #4b4efc; background-color: #f5f5ff; }
+    .btn-outline-primary {
+      font-family: 'Manrope', sans-serif;
+      background-color: transparent;
+      color: #4b4efc;
+      border: 1px solid #4b4efc;
+      border-radius: 4px;
+      font-weight: 600;
+      transition: background-color 0.15s ease;
+    }
+    .btn-outline-primary:hover { background-color: #f5f5ff; }
+
+    @keyframes blinkCaret {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .typewriter-caret {
+      display: inline-block;
+      color: #4b4efc;
+      font-weight: 400;
+      margin-left: 2px;
+      animation: blinkCaret 0.85s steps(1) infinite;
+    }
+
+    @keyframes marqueeScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .marquee-mask {
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+    }
+    .marquee-track {
+      display: flex;
+      width: max-content;
+      animation: marqueeScroll 30s linear infinite;
+    }
+    .marquee-track:hover { animation-play-state: paused; }
+  </style>
+</head>
+<body class="bg-white text-brand-ink min-h-screen antialiased flex flex-col">
+  <!-- Clean Sticky Header (Volopay Pattern: #ffffff + 1px #dce2ee bottom border + crisp 4px Manrope CTAs) -->
+  <header class="sticky top-0 z-30 bg-white border-b border-brand-line">
+    <div class="max-w-[1280px] mx-auto px-5 sm:px-8 h-[84px] flex items-center justify-between gap-4">
+      <div class="flex items-center gap-9">
+        <a href="#home" id="nav-home" class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-full bg-[#1f2937] text-white flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <span class="font-bold text-[22px] tracking-tight text-[#20232b]">nopeek</span>
+        </a>
+
+        <nav class="hidden md:flex items-center gap-7 text-[15px] font-medium text-brand-nav tracking-[-0.01em]">
+          <a href="#workflow" class="hover:text-brand transition">Workflow</a>
+          <a href="#confidence" class="hover:text-brand transition">Confidence</a>
+          <a href="#security" class="hover:text-brand transition">Security</a>
+          <a href="#compare" class="hover:text-brand transition">Why NoPeek</a>
+          <a href="#rooms" class="hover:text-brand transition">Quote rooms</a>
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <button id="btn-mcp-modal" type="button" class="btn-outline-gray px-[18px] py-[7px] text-[14px] leading-[21px] cursor-pointer">
+          Connect Claude
+        </button>
+        <button id="btn-seed-demo-top" type="button" class="btn-primary px-[22px] py-[8px] text-[14px] leading-[21px] cursor-pointer">
+          Try demo
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Banner -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-md pointer-events-none"></div>
+
+  <!-- Connect Claude Modal -->
+  <div id="mcp-modal" class="hidden fixed inset-0 z-40 bg-[#111827]/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-brand-line shadow-mega max-w-lg w-full p-6 sm:p-7">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h3 class="text-xl font-bold text-brand-ink">Connect Claude to NoPeek</h3>
+          <p class="text-xs text-brand-body mt-1">Paste this remote MCP endpoint into your Claude connector settings.</p>
+        </div>
+        <button id="btn-close-mcp-modal" type="button" class="text-brand-muted hover:text-brand-ink text-2xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <div class="mt-4 bg-[#f3f6f8] rounded-lg p-3.5 flex items-center justify-between gap-3 border border-brand-line">
+        <code id="mcp-url-display" class="text-xs text-brand-ink truncate">Loading...</code>
+        <button id="btn-copy-mcp-url" type="button" class="btn-primary shrink-0 px-3 py-1.5 text-xs cursor-pointer">Copy URL</button>
+      </div>
+
+      <ol class="mt-4 space-y-2 text-xs text-brand-body list-decimal list-inside leading-relaxed">
+        <li>Open <strong class="text-brand-ink">claude.ai</strong> and go to <strong class="text-brand-ink">Settings &rarr; Connectors</strong> (or <strong class="text-brand-ink">Plugins &rarr; Add</strong>).</li>
+        <li>Select <strong class="text-brand-ink">Add custom connector</strong>, name it <strong class="text-brand-ink">NoPeek</strong>, and paste the HTTPS URL above.</li>
+        <li>In any chat, click <strong class="text-brand-ink">+ &rarr; Connectors</strong>, toggle <strong class="text-brand-ink">NoPeek</strong> on, and describe what you need quoted.</li>
+      </ol>
+
+      <div class="mt-4 p-3.5 rounded-lg bg-brand-band border border-brand-line text-xs text-brand-ink">
+        <div class="font-semibold text-brand-ink mb-1">Sample prompt</div>
+        <div class="mono text-[11px] text-brand-body select-all leading-relaxed">
+          "Create a NoPeek quote room to waterproof and paint a 4,500 sq ft exterior facade (crack filling, primer, 2 coats paint, scaffolding). Invite Apex Coatings, Metro Painters, and Kaveri Civil Works. Unlock Friday 5 PM."
+        </div>
+      </div>
+
+      <p class="mt-3 text-[11px] text-brand-muted">
+        Claude connects from Anthropic's servers, so use a public HTTPS address when connecting from claude.ai.
+      </p>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main id="app-root" class="flex-1"></main>
+
+  <!-- Minimal Two-Tier Footer (Volopay Pattern: #e1e1fe band + #ffffff base) -->
+  <footer class="mt-auto">
+    <div class="bg-brand-tint py-8 px-5 sm:px-8">
+      <div class="max-w-[1280px] mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <div class="font-bold text-[#20232b] text-lg">nopeek</div>
+          <p class="text-xs text-brand-body mt-1">Sealed vendor quote rooms with impartial deadline enforcement.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-6 text-xs font-ui font-semibold text-brand-nav">
+          <a href="#workflow" class="hover:text-brand transition">Workflow</a>
+          <a href="#confidence" class="hover:text-brand transition">Confidence</a>
+          <a href="#compare" class="hover:text-brand transition">Why NoPeek</a>
+          <button id="btn-footer-mcp" type="button" class="hover:text-brand transition cursor-pointer">Connect Claude</button>
+        </div>
+      </div>
+    </div>
+    <div class="bg-white py-4 px-5 sm:px-8 text-[11px] text-brand-muted border-t border-brand-line/60">
+      <div class="max-w-[1280px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+        <span>&copy; 2026 NoPeek. All rights reserved.</span>
+        <span>Time-locked procurement rooms</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
