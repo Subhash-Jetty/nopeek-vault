@@ -6,6 +6,7 @@ import hashlib
 import json
 import secrets
 import sqlite3
+import statistics
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -119,8 +120,35 @@ def compute_receipt_hash(
     return digest, canonical
 
 
+_GENESIS_HASH = "0" * 64
+
+
 def _new_id(prefix: str, length: int = 8) -> str:
     return f"{prefix}-{secrets.token_hex(length // 2)}"
+
+
+def _compute_audit_entry_hash(
+    room_id: str,
+    prev_hash: str,
+    actor: str,
+    action: str,
+    details: str,
+    created_at: str,
+) -> str:
+    """Compute SHA-256 link digest over an audit entry and its predecessor hash."""
+    payload = json.dumps(
+        {
+            "room_id": room_id,
+            "prev_hash": prev_hash,
+            "actor": actor,
+            "action": action,
+            "details": details,
+            "created_at": created_at,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _add_audit(
@@ -131,10 +159,24 @@ def _add_audit(
     details: str,
     now: datetime | None = None,
 ) -> None:
+    created_iso = format_iso(now or utc_now())
+    prev_row = conn.execute(
+        "SELECT entry_hash FROM audit_logs WHERE room_id = ? ORDER BY rowid DESC LIMIT 1",
+        (room_id,),
+    ).fetchone()
+    prev_hash = prev_row["entry_hash"] if (prev_row and prev_row["entry_hash"]) else _GENESIS_HASH
+    entry_hash = _compute_audit_entry_hash(
+        room_id=room_id,
+        prev_hash=prev_hash,
+        actor=actor,
+        action=action,
+        details=details,
+        created_at=created_iso,
+    )
     conn.execute(
         """
-        INSERT INTO audit_logs (id, room_id, actor, action, details, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO audit_logs (id, room_id, actor, action, details, created_at, prev_hash, entry_hash)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             _new_id("log", 10),
@@ -142,9 +184,52 @@ def _add_audit(
             actor,
             action,
             details,
-            format_iso(now or utc_now()),
+            created_iso,
+            prev_hash,
+            entry_hash,
         ),
     )
+
+
+def verify_audit_chain(conn: sqlite3.Connection, room_id: str) -> dict[str, Any]:
+    """Verify the entire SHA-256 hash chain for a room's audit log."""
+    rows = conn.execute(
+        "SELECT * FROM audit_logs WHERE room_id = ? ORDER BY rowid ASC",
+        (room_id,),
+    ).fetchall()
+    if not rows:
+        return {"valid": True, "checked_entries": 0, "head_hash": None}
+
+    expected_prev = _GENESIS_HASH
+    checked = 0
+    head_hash: str | None = None
+
+    for row in rows:
+        entry_hash = row["entry_hash"]
+        prev_hash = row["prev_hash"]
+        if not entry_hash:
+            # Legacy pre-migration row without hash fields
+            continue
+        recomputed = _compute_audit_entry_hash(
+            room_id=row["room_id"],
+            prev_hash=prev_hash,
+            actor=row["actor"],
+            action=row["action"],
+            details=row["details"],
+            created_at=row["created_at"],
+        )
+        if prev_hash != expected_prev or entry_hash != recomputed:
+            return {
+                "valid": False,
+                "checked_entries": checked,
+                "broken_at_id": row["id"],
+                "head_hash": head_hash,
+            }
+        expected_prev = entry_hash
+        head_hash = entry_hash
+        checked += 1
+
+    return {"valid": True, "checked_entries": checked, "head_hash": head_hash}
 
 
 def _resolve_unlock_at(unlock_at: str | None, unlock_hours_from_now: float, now: datetime) -> datetime:
@@ -626,6 +711,20 @@ def _compute_normalized_comparison(
     )
 
     lowest_compliant = next((r for r in results if r["submitted"] and r["is_compliant"]), None)
+
+    # Deterministic median outlier detection across submitted non-excluded unit prices
+    item_medians: dict[str, float] = {}
+    for item in line_items:
+        unit_vals = [
+            line["unit_price"]
+            for r in results
+            if r["submitted"]
+            for line in r["lines"]
+            if line["line_item_id"] == item["id"] and not line["is_excluded"] and line["unit_price"] > 0
+        ]
+        if len(unit_vals) >= 2:
+            item_medians[item["id"]] = float(statistics.median(unit_vals))
+
     for rank_idx, r in enumerate(results):
         r["is_lowest_compliant"] = lowest_compliant is not None and r["slot_id"] == lowest_compliant["slot_id"]
         r["rank"] = rank_idx + 1 if r["submitted"] else None
@@ -633,6 +732,26 @@ def _compute_normalized_comparison(
             r["delta_vs_lowest"] = round(r["computed_total"] - lowest_compliant["computed_total"], 2)
         else:
             r["delta_vs_lowest"] = None
+
+        warnings: list[str] = []
+        if r["submitted"]:
+            for line in r["lines"]:
+                med = item_medians.get(line["line_item_id"])
+                if med and med > 0 and not line["is_excluded"]:
+                    dev = round(((line["unit_price"] - med) / med) * 100.0, 1)
+                    line["deviation_pct"] = dev
+                    if line["unit_price"] < 0.5 * med:
+                        line["outlier_flag"] = "low"
+                        warnings.append(f"{line['name']} ({dev:+.1f}% vs median)")
+                    elif line["unit_price"] > 2.0 * med:
+                        line["outlier_flag"] = "high"
+                        warnings.append(f"{line['name']} ({dev:+.1f}% vs median)")
+                    else:
+                        line["outlier_flag"] = None
+                else:
+                    line["deviation_pct"] = None
+                    line["outlier_flag"] = None
+        r["unbalanced_warnings"] = warnings
 
     return results
 
@@ -677,6 +796,7 @@ def get_revealed_quotes(room_id: str, db_path: Path | None = None) -> dict[str, 
                 "SELECT * FROM line_items WHERE room_id = ? ORDER BY sort_order", (room_id,)
             ).fetchall()
             comparison = _compute_normalized_comparison(conn, room, line_items, slots)
+            audit_chain = verify_audit_chain(conn, room_id)
 
     if sealed_err is not None:
         raise sealed_err
@@ -689,6 +809,7 @@ def get_revealed_quotes(room_id: str, db_path: Path | None = None) -> dict[str, 
         "unlock_at": room["unlock_at"],
         "awarded_slot_id": room["awarded_slot_id"],
         "award_reason": room["award_reason"],
+        "audit_chain": audit_chain,
         "quotes": comparison,
     }
 
@@ -764,9 +885,10 @@ def get_room_detail(
             "SELECT * FROM vendor_slots WHERE room_id = ? ORDER BY rowid", (room_id,)
         ).fetchall()
         logs = conn.execute(
-            "SELECT * FROM audit_logs WHERE room_id = ? ORDER BY created_at ASC, rowid ASC",
+            "SELECT * FROM audit_logs WHERE room_id = ? ORDER BY rowid ASC",
             (room_id,),
         ).fetchall()
+        audit_chain = verify_audit_chain(conn, room_id)
 
         unlocked = _is_unlocked(room, now)
         remaining = max(0, int((parse_iso(room["unlock_at"]) - now).total_seconds())) if not unlocked else 0
@@ -790,6 +912,7 @@ def get_room_detail(
         "created_via": room["created_via"],
         "created_at": room["created_at"],
         "locked_at": room["locked_at"],
+        "audit_chain": audit_chain,
         "line_items": [
             {
                 "id": item["id"],
@@ -819,6 +942,8 @@ def get_room_detail(
                 "action": log["action"],
                 "details": log["details"],
                 "created_at": log["created_at"],
+                "prev_hash": log["prev_hash"],
+                "entry_hash": log["entry_hash"],
             }
             for log in logs
         ],

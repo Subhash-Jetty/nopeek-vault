@@ -9,7 +9,7 @@ from typing import Any
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
-from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
@@ -247,6 +247,7 @@ def get_room_status(room_id: str, ctx: Context | None = None) -> dict[str, Any]:
         "remaining_seconds": room["remaining_seconds"],
         "submitted_count": submitted_count,
         "total_vendors": len(room["vendor_slots"]),
+        "audit_chain": room["audit_chain"],
         "edit_url": f"{base}/#room={room['id']}&owner={room['owner_token']}",
         "line_items": [
             {
@@ -302,6 +303,63 @@ def list_rooms() -> dict[str, Any]:
     """List existing NoPeek quote rooms with non-sensitive submission counts."""
     rooms = vault.list_rooms()
     return {"rooms": rooms, "count": len(rooms)}
+
+
+@mcp_server.resource(
+    "nopeek://room/{room_id}",
+    name="quote_room_manifest",
+    title="NoPeek Room Manifest",
+    description="Non-sensitive sealed-room scope, submission receipts, and audit chain integrity status.",
+    mime_type="application/json",
+)
+def read_room_manifest(room_id: str) -> str:
+    """Expose non-sensitive room state as an MCP Resource without leaking sealed prices."""
+    try:
+        clean_id = normalize_room_id(room_id)
+        room = vault.get_room_detail(clean_id, include_quotes=False)
+    except vault.VaultError as exc:
+        raise ResourceError(str(exc)) from exc
+
+    manifest = {
+        "room_id": room["id"],
+        "title": room["title"],
+        "description": room["description"],
+        "currency": room["currency"],
+        "status": room["status"],
+        "unlock_at": room["unlock_at"],
+        "is_unlocked": room["is_unlocked"],
+        "audit_chain": room["audit_chain"],
+        "line_items": room["line_items"],
+        "vendors": [
+            {
+                "vendor_name": v["vendor_name"],
+                "submitted": v["submitted"],
+                "submitted_at": v["submitted_at"],
+                "receipt_hash": v["receipt_hash"],
+            }
+            for v in room["vendor_slots"]
+        ],
+    }
+    return json.dumps(manifest, indent=2)
+
+
+@mcp_server.prompt(
+    name="normalize_rfq_scope",
+    title="Draft Sealed Quote Scope",
+    description="Turn messy vendor chats, emails, or project specs into a standardized NoPeek quote room.",
+)
+def normalize_rfq_scope(raw_notes: str, currency: str = "INR", unlock_hours: int = 48) -> str:
+    """Guide Claude to decompose raw project requirements into clean standardized line items."""
+    return (
+        "Convert the messy project notes below into a standardized NoPeek quote room using the "
+        "`create_quote_room` tool.\n\n"
+        "Rules:\n"
+        "1. Break lump-sum descriptions into measurable line items (name, unit, quantity, is_mandatory).\n"
+        "2. Explicitly mark hidden cost drivers (scaffolding, primer, taxes, installation, warranty) as mandatory line items so vendors cannot exclude them to look artificially cheap.\n"
+        f"3. Use currency '{currency}' and unlock_hours_from_now={unlock_hours} unless a future UTC timestamp is specified.\n"
+        "4. After calling `create_quote_room`, give the user the `edit_url` so they can review and seal the scope.\n\n"
+        f"Raw notes:\n{raw_notes}"
+    )
 
 
 def build_mcp_starlette_app():

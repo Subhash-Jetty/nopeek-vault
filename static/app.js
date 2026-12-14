@@ -1123,6 +1123,13 @@ function renderRevealedComparison(room) {
                    </div>`
                 : ''
             }
+            ${
+              q.unbalanced_warnings && q.unbalanced_warnings.length
+                ? `<div class="mt-2 p-2 rounded-[4px] bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium">
+                     Median outlier: ${escapeHtml(q.unbalanced_warnings.join('; '))}
+                   </div>`
+                : ''
+            }
             ${q.notes ? `<p class="mt-2 text-xs text-brand-body italic">"${escapeHtml(q.notes)}"</p>` : ''}
             <div class="mt-3 pt-3 border-t border-brand-line flex items-center justify-between gap-2 text-[11px]">
               <span class="mono text-brand-muted">SHA-256: ${escapeHtml(q.receipt_hash.slice(0, 12))}...</span>
@@ -1161,6 +1168,11 @@ function renderRevealedComparison(room) {
           return `<td class="py-3 px-4 mono text-xs">
             <div class="font-semibold text-brand-ink">${formatMoney(room.currency, line.line_total)}</div>
             <div class="text-[10px] text-brand-muted">${line.unit_price} / ${escapeHtml(item.unit)}</div>
+            ${
+              line.outlier_flag
+                ? `<div class="text-[10px] font-semibold ${line.outlier_flag === 'low' ? 'text-amber-700' : 'text-[#e11d48]'}">${line.deviation_pct > 0 ? '+' : ''}${line.deviation_pct}% vs median</div>`
+                : ''
+            }
           </td>`;
         })
         .join('');
@@ -1178,7 +1190,7 @@ function renderRevealedComparison(room) {
 
   return `
     <div class="bg-white rounded-lg border border-brand-line p-6 sm:p-8 shadow-frame">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div class="flex items-center gap-2">
             ${statusBadge(room.status)}
@@ -1193,6 +1205,9 @@ function renderRevealedComparison(room) {
               : ''
           }
         </div>
+        <button id="btn-export-proof" type="button" class="btn-outline-gray px-4 py-2 text-xs cursor-pointer shrink-0">
+          Export Audit Proof (.json)
+        </button>
       </div>
 
       <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-5">${summaryCards}</div>
@@ -1363,6 +1378,15 @@ function renderVendorView() {
 
 function renderAuditLog(room) {
   const logs = room.audit_logs || [];
+  const chain = room.audit_chain || { valid: true, checked_entries: logs.length, head_hash: null };
+  const chainBadge = chain.valid
+    ? `<span class="mono text-[11px] px-2.5 py-0.5 rounded-[4px] bg-emerald-50 text-[#047857] border border-emerald-200 font-semibold">
+         SHA-256 Chain Verified (${escapeHtml(chain.checked_entries)})${chain.head_hash ? ` &bull; ${escapeHtml(chain.head_hash.slice(0, 10))}` : ''}
+       </span>`
+    : `<span class="mono text-[11px] px-2.5 py-0.5 rounded-[4px] bg-rose-50 text-[#e11d48] border border-rose-200 font-semibold">
+         Chain Integrity Failed
+       </span>`;
+
   const rows = logs
     .map(
       (log, idx) => `
@@ -1371,15 +1395,18 @@ function renderAuditLog(room) {
           <span class="mono text-[11px] px-2 py-0.5 rounded-[4px] bg-brand-soft text-brand font-semibold">${escapeHtml(log.action)}</span>
           <span class="text-brand-ink">${escapeHtml(log.details)}</span>
         </div>
-        <div class="mono text-[11px] text-brand-muted shrink-0">${escapeHtml(log.actor)} &bull; ${formatDateTime(log.created_at)}</div>
+        <div class="mono text-[11px] text-brand-muted shrink-0">
+          ${log.entry_hash ? `#${escapeHtml(log.entry_hash.slice(0, 8))} &bull; ` : ''}${escapeHtml(log.actor)} &bull; ${formatDateTime(log.created_at)}
+        </div>
       </div>`
     )
     .join('');
 
   return `
     <div class="mt-6 bg-white rounded-lg border border-brand-line overflow-hidden">
-      <div class="px-4 py-3 border-b border-brand-line">
+      <div class="px-4 py-3 border-b border-brand-line flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-sm font-bold text-brand-ink">Audit Trail</h3>
+        ${chainBadge}
       </div>
       <div>${rows}</div>
     </div>
@@ -1452,6 +1479,31 @@ function bindRoomEvents() {
     } catch (err) {
       showToast(err.message, 'error');
     }
+  });
+
+  document.getElementById('btn-export-proof')?.addEventListener('click', () => {
+    if (!state.activeRoom) return;
+    const bundle = {
+      exported_at: new Date().toISOString(),
+      room_id: state.activeRoom.id,
+      title: state.activeRoom.title,
+      currency: state.activeRoom.currency,
+      status: state.activeRoom.status,
+      unlock_at: state.activeRoom.unlock_at,
+      awarded_slot_id: state.activeRoom.awarded_slot_id,
+      award_reason: state.activeRoom.award_reason,
+      audit_chain: state.activeRoom.audit_chain,
+      quotes: state.activeRoom.quotes,
+      audit_logs: state.activeRoom.audit_logs,
+    };
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nopeek-proof-${state.activeRoom.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Cryptographic proof bundle downloaded', 'success');
   });
 
   if (state.activeView === 'organizer' && state.activeRoom?.status === 'draft' && state.draftForm) {

@@ -171,10 +171,68 @@ def test_full_sealed_lifecycle_and_governance(client: TestClient) -> None:
         },
     )
     assert good_award.status_code == 200
-    assert good_award.json()["status"] == "awarded"
-    actions = [a["action"] for a in good_award.json()["audit_logs"]]
+    awarded = good_award.json()
+    assert awarded["status"] == "awarded"
+    actions = [a["action"] for a in awarded["audit_logs"]]
     assert "PEEK_REFUSED" in actions
     assert "CONTRACT_AWARDED" in actions
+    assert awarded["audit_chain"]["valid"] is True
+    assert awarded["audit_chain"]["checked_entries"] == len(awarded["audit_logs"])
+
+
+def test_audit_chain_detects_tampering_and_median_outliers(
+    client: TestClient, tmp_path: Path
+) -> None:
+    from app.database import get_connection
+
+    room = client.post(
+        "/api/rooms",
+        json={
+            "title": "Unbalanced Bid & Tamper Test",
+            "currency": "INR",
+            "unlock_hours_from_now": 24,
+            "line_items": [
+                {"name": "Item A", "unit": "unit", "quantity": 10, "is_mandatory": True},
+                {"name": "Item B", "unit": "unit", "quantity": 10, "is_mandatory": True},
+            ],
+            "vendor_names": ["Normal1", "Normal2", "OutlierBid"],
+        },
+    ).json()
+    rid = room["id"]
+    tok = room["owner_token"]
+    sealed = client.post(f"/api/rooms/{rid}/seal?owner_token={tok}").json()
+    items = sealed["line_items"]
+    vendors = sealed["vendor_slots"]
+
+    # Normal1 & Normal2 quote ~100/unit on Item A; OutlierBid quotes 10/unit (-90% vs median!)
+    for idx, price_a in enumerate([100, 120, 10]):
+        res = client.post(
+            f"/api/rooms/{rid}/vendor/{vendors[idx]['invite_token']}",
+            json={
+                "prices": [
+                    {"line_item_id": items[0]["id"], "unit_price": price_a, "is_excluded": False},
+                    {"line_item_id": items[1]["id"], "unit_price": 50, "is_excluded": False},
+                ]
+            },
+        )
+        assert res.status_code == 200
+
+    unlocked = client.post(f"/api/rooms/{rid}/fast-forward").json()
+    assert unlocked["audit_chain"]["valid"] is True
+    outlier_quote = next(q for q in unlocked["quotes"] if q["vendor_name"] == "OutlierBid")
+    assert outlier_quote["lines"][0]["outlier_flag"] == "low"
+    assert len(outlier_quote["unbalanced_warnings"]) == 1
+
+    # Simulate direct DB tampering on an audit log row -> hash chain check MUST fail!
+    db_path = tmp_path / "test_nopeek.db"
+    with get_connection(db_path) as conn:
+        conn.execute(
+            "UPDATE audit_logs SET details = 'Tampered offline' WHERE room_id = ? AND action = 'VAULT_SEALED'",
+            (rid,),
+        )
+    after_tamper = client.get(f"/api/rooms/{rid}").json()
+    assert after_tamper["audit_chain"]["valid"] is False
+    assert after_tamper["audit_chain"]["broken_at_id"] is not None
 
 
 def test_mcp_streamable_http_create_and_refuse_peek(client: TestClient) -> None:
@@ -428,6 +486,23 @@ def test_official_mcp_clientsession_end_to_end(tmp_path: Path) -> None:
                         listed_json = json.loads(c3.content[0].text)
                         assert listed_json["count"] == 1
                         assert listed_json["rooms"][0]["id"] == created["room_id"]
+
+                        # Verify MCP Prompts & Resources primitives also work over live HTTP
+                        prompts_res = await session.list_prompts()
+                        assert "normalize_rfq_scope" in {p.name for p in prompts_res.prompts}
+                        prompt_out = await session.get_prompt(
+                            "normalize_rfq_scope", {"raw_notes": "Paint 500 sqft"}
+                        )
+                        assert "create_quote_room" in prompt_out.messages[0].content.text
+
+                        tmpl_res = await session.list_resource_templates()
+                        assert "nopeek://room/{room_id}" in {
+                            t.uri_template for t in tmpl_res.resource_templates
+                        }
+                        manifest_res = await session.read_resource(f"nopeek://room/{created['room_id']}")
+                        manifest_json = json.loads(manifest_res.contents[0].text)
+                        assert manifest_json["room_id"] == created["room_id"]
+                        assert manifest_json["audit_chain"]["valid"] is True
 
         asyncio.run(run_mcp_session())
     finally:

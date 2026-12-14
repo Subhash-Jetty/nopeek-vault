@@ -101,7 +101,17 @@ def init_db(db_path: Path | None = None) -> None:
                 action TEXT NOT NULL,
                 details TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
+                prev_hash TEXT NOT NULL DEFAULT '',
+                entry_hash TEXT NOT NULL DEFAULT '',
                 FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE CASCADE
             );
             """
         )
+        existing_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(audit_logs)").fetchall()
+        }
+        if "prev_hash" not in existing_cols:
+            conn.execute("ALTER TABLE audit_logs ADD COLUMN prev_hash TEXT NOT NULL DEFAULT ''")
+        if "entry_hash" not in existing_cols:
+            conn.execute("ALTER TABLE audit_logs ADD COLUMN entry_hash TEXT NOT NULL DEFAULT ''")
