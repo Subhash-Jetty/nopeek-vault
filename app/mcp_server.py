@@ -279,13 +279,25 @@ def get_room_status(room_id: str, ctx: Context | None = None) -> dict[str, Any]:
         openWorldHint=False,
     )
 )
-def get_quotes(room_id: str) -> dict[str, Any]:
+def get_quotes(room_id: str, ctx: Context | None = None) -> dict[str, Any]:
     """Reveal normalized apples-to-apples vendor quotes. REFUSES if the deadline has not passed."""
+    clean_id = normalize_room_id(room_id)
     try:
-        clean_id = normalize_room_id(room_id)
         return vault.get_revealed_quotes(clean_id)
     except vault.VaultSealedError as exc:
         raise ToolError(f"REFUSED (403 SEALED): {exc}") from exc
+    except vault.VaultValidationError as exc:
+        if "draft" in str(exc).lower():
+            try:
+                room = vault.get_room_detail(clean_id, include_quotes=False)
+                base = get_public_base_url(ctx)
+                edit_url = f"{base}/#room={room['id']}&owner={room['owner_token']}"
+                raise ToolError(
+                    f"{exc} Open {edit_url} to review, edit, and click 'Seal & Open Vendor Links' first."
+                ) from exc
+            except vault.VaultError:
+                pass
+        raise ToolError(str(exc)) from exc
     except vault.VaultError as exc:
         raise ToolError(str(exc)) from exc
 

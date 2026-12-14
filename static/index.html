@@ -103,6 +103,10 @@
       animation: marqueeScroll 30s linear infinite;
     }
     .marquee-track:hover { animation-play-state: paused; }
+    @media print {
+      header, footer, .no-print { display: none !important; }
+      body { background: #ffffff !important; }
+    }
   </style>
 </head>
 <body class="bg-white text-brand-ink min-h-screen antialiased flex flex-col">

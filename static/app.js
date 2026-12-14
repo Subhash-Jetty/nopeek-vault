@@ -372,7 +372,7 @@ function renderHome() {
               </div>
               <h3 class="font-bold text-lg text-brand-ink mt-2">${escapeHtml(r.title)}</h3>
               <p class="text-xs text-brand-body mt-1">
-                ${r.submitted_count} of ${r.total_vendors} quotes deposited &bull; Unlocks ${formatDateTime(r.unlock_at)}
+                ${r.submitted_count} of ${r.total_vendors} quotes deposited &bull; Unlocks ${formatDateTime(r.unlock_at)} &bull; Created ${formatDateTime(r.created_at)}
               </p>
             </div>
             <button data-open-room="${escapeHtml(r.id)}" type="button" class="btn-primary shrink-0 px-5 py-2.5 text-xs cursor-pointer">
@@ -806,7 +806,7 @@ function renderRoomShell() {
 
   return `
     <!-- Role & Vault Controls -->
-    <div class="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-brand-band border border-brand-line rounded-lg p-3.5">
+    <div class="no-print mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-brand-band border border-brand-line rounded-lg p-3.5">
       <div class="flex flex-wrap items-center gap-2">
         <a href="#home" class="font-ui text-xs font-bold text-brand hover:underline mr-1">&larr; All Rooms</a>
         <span class="text-brand-line">|</span>
@@ -1205,9 +1205,14 @@ function renderRevealedComparison(room) {
               : ''
           }
         </div>
-        <button id="btn-export-proof" type="button" class="btn-outline-gray px-4 py-2 text-xs cursor-pointer shrink-0">
-          Export Audit Proof (.json)
-        </button>
+        <div class="no-print flex flex-wrap items-center gap-2 shrink-0">
+          <button id="btn-print-summary" type="button" class="btn-outline-gray px-4 py-2 text-xs cursor-pointer">
+            Print / Save PDF
+          </button>
+          <button id="btn-export-proof" type="button" class="btn-outline-gray px-4 py-2 text-xs cursor-pointer">
+            Export Audit Proof (.json)
+          </button>
+        </div>
       </div>
 
       <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-5">${summaryCards}</div>
@@ -1479,6 +1484,10 @@ function bindRoomEvents() {
     } catch (err) {
       showToast(err.message, 'error');
     }
+  });
+
+  document.getElementById('btn-print-summary')?.addEventListener('click', () => {
+    window.print();
   });
 
   document.getElementById('btn-export-proof')?.addEventListener('click', () => {
